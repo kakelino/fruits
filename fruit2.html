@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hedelmäpeli - Täydellinen versio</title>
+  <style>
+    :root{--bg:#071826;--panel:#071827;--accent:#ffbf00;--glass:rgba(255,255,255,0.06)}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:radial-gradient(circle at 20% 10%, rgba(255,255,255,0.02), transparent 10%), var(--bg);color:#fff}
+    .stage{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px;background-image:url('assets/slot-machine-bg.jpg');background-size:cover;background-position:center}
+
+    .machine{width:980px;max-width:96vw;background:linear-gradient(180deg,#0b1320 0,#071020 100%);border-radius:18px;box-shadow:0 14px 40px rgba(2,6,23,0.8);padding:18px;display:flex;gap:18px}
+
+    /* Controls */
+    .controls{width:320px;display:flex;flex-direction:column;gap:12px}
+    .panel{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+
+    .coins{display:flex;gap:10px;flex-wrap:wrap}
+    .coin{width:66px;height:66px;border-radius:50%;background:linear-gradient(180deg,#fff7cc,#ffd166);display:flex;align-items:center;justify-content:center;color:#111;font-weight:800;cursor:grab;user-select:none;box-shadow:0 8px 18px rgba(0,0,0,0.45), inset 0 -6px 18px rgba(255,255,255,0.2);transition:transform 150ms}
+    .coin:active{cursor:grabbing;transform:scale(0.96)}
+    .coin.small{width:52px;height:52px}
+
+    .bowl{height:110px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border:2px dashed rgba(255,255,255,0.04);border-radius:14px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+    .bowl::after{content:'';position:absolute;left:0;right:0;bottom:0;height:32px;background:linear-gradient(180deg,transparent,rgba(0,0,0,0.3));pointer-events:none}
+    .bowl .amount{position:absolute;bottom:10px;right:12px;background:rgba(0,0,0,0.45);padding:6px 10px;border-radius:999px;font-weight:800;font-size:14px}
+
+    .lever-area{display:flex;align-items:center;gap:12px}
+    .lever{width:64px;height:210px;background:linear-gradient(180deg,#5b1f07,#3b0f03);border-radius:14px;position:relative;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,0.6)}
+    .handle{width:28px;height:28px;background:linear-gradient(180deg,#ffd6a5,#ffb470);border-radius:50%;box-shadow:0 6px 12px rgba(0,0,0,0.5);transform-origin:center top;transition:transform 300ms cubic-bezier(.2,.9,.2,1)}
+    .lever.pulled .handle{transform:translateY(110px) rotate(10deg)}
+
+    .display{flex:1;display:flex;flex-direction:column;gap:12px}
+    .reels{display:flex;gap:14px;justify-content:center}
+
+    .reel{width:200px;height:200px;background:linear-gradient(180deg,#0d1722,#06111a);border-radius:14px;overflow:hidden;position:relative;border:1px solid rgba(255,255,255,0.03);box-shadow:inset 0 6px 20px rgba(0,0,0,0.6)}
+    .strip{position:absolute;left:0;right:0;top:0;transition:transform 1200ms cubic-bezier(.2,.9,.2,1)}
+    .symbol{height:40px;display:flex;align-items:center;justify-content:center;font-size:36px;padding:14px 0}
+    .window{position:absolute;left:12px;right:12px;top:80px;height:40px;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,0.6) inset, 0 0 0 3px rgba(255,255,255,0.02)}
+    .payline{position:absolute;left:0;right:0;top:80px;height:40px;border-top:2px solid rgba(255,255,255,0.03);border-bottom:2px solid rgba(255,255,255,0.03);pointer-events:none}
+
+    .info{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:8px}
+    .btn{background:linear-gradient(180deg,#10b981,#059669);padding:8px 12px;border-radius:8px;font-weight:800;cursor:pointer;border:none}
+
+    .result{padding:8px 10px;font-weight:700}
+    .paytable{margin-top:8px;padding:10px;border-radius:8px;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);font-size:14px}
+
+    /* coin fly animation container */
+    .fx-layer{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}
+
+    @media (max-width:920px){.machine{flex-direction:column}.controls{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="machine" role="application" aria-label="Hedelmäpeli" tabindex="0">
+
+      <div class="controls">
+        <h2 style="margin:0">Panoksen asetus</h2>
+        <div class="panel">
+          <div class="coins" id="coins">
+            <div class="coin" draggable="true" data-value="1">1€</div>
+            <div class="coin" draggable="true" data-value="2">2€</div>
+            <div class="coin" draggable="true" data-value="0.5">50c</div>
+            <div class="coin small" draggable="true" data-value="0.2">20c</div>
+          </div>
+
+          <div style="height:12px"></div>
+
+          <div class="bowl" id="bowl" aria-label="panoskulho">
+            <div style="text-align:center">Vedä kolikot kulhoon tai napauta</div>
+            <div class="amount" id="amount">0.00 €</div>
+          </div>
+
+          <div style="height:10px"></div>
+
+          <div class="lever-area">
+            <div class="lever" id="lever" role="button" aria-pressed="false" aria-label="kahva">
+              <div class="handle"></div>
+            </div>
+            <div style="flex:1">
+              <div class="small">Paina/vedä kahvaa aloittaaksesi</div>
+              <div style="height:8px"></div>
+              <button class="btn" id="spinMobile">Aloita</button>
+            </div>
+          </div>
+
+          <div style="height:10px"></div>
+
+          <div class="info">
+            <div>
+              <div class="small">Tilillä</div>
+              <div id="balance">10.00 €</div>
+            </div>
+            <div>
+              <div class="small">Panoksesi</div>
+              <div id="bet">0.00 €</div>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="panel paytable">
+          <div style="font-weight:800;margin-bottom:6px">Voittojakotaulukko</div>
+          <div>🍒🍒🍒 — x5</div>
+          <div>🍉🍉🍉 — x4</div>
+          <div>🍊🍊🍊 — x3</div>
+          <div>🍋🍋🍋 — x2</div>
+          <div>🍇🍇🍇 — x2</div>
+          <div>Kolme samaa muualla — x2</div>
+        </div>
+
+      </div>
+
+      <div class="display">
+        <h2 style="margin:0">Pelinäyttö</h2>
+        <div class="reels" id="reels"></div>
+
+        <div style="display:flex;gap:12px;align-items:center;justify-content:space-between">
+          <div class="small">Voittolinja keskellä</div>
+          <div class="small">Ilmoitukset alla</div>
+        </div>
+
+        <div id="result" class="result"></div>
+      </div>
+
+      <div class="fx-layer" id="fx"></div>
+
+    </div>
+  </div>
+
+  <script>
+    // SYMBOLIT
+    const FRUITS = ['🍒','🍋','🍊','🍉','🍇'];
+
+    // tilat
+    let bet = 0;
+    let balance = 10.00;
+    const amountEl = document.getElementById('amount');
+    const betEl = document.getElementById('bet');
+    const balanceEl = document.getElementById('balance');
+    const bowl = document.getElementById('bowl');
+    const coins = document.getElementById('coins');
+    const fx = document.getElementById('fx');
+
+    function fmt(x){return x.toFixed(2) + ' €'}
+    function updateUI(){ amountEl.textContent = fmt(bet); betEl.textContent = fmt(bet); balanceEl.textContent = fmt(balance)}
+    updateUI();
+
+    // AUDIO: käytetään WebAudio-synteesiä — upotettu, ei ulkoisia tiedostoja
+    const audioCtx = (window.AudioContext || window.webkitAudioContext) ? new (window.AudioContext || window.webkitAudioContext)() : null;
+    function playBeep(freq=600,dur=0.18, type='sine'){
+      if(!audioCtx) return;
+      const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq; g.gain.value = 0.0001;
+      o.connect(g); g.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+      g.gain.exponentialRampToValueAtTime(0.25, now+0.01);
+      o.start(now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now+dur);
+      o.stop(now+dur+0.02);
+    }
+    function playCoinSound(){ playBeep(900,0.12,'triangle'); }
+    function playLeverSound(){ playBeep(520,0.22,'sine'); }
+    function playWinSound(){
+      if(!audioCtx) return;
+      // lyhyt sävelkulku
+      const now = audioCtx.currentTime;
+      const notes = [880, 1046, 1318];
+      notes.forEach((n,i)=>{
+        const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+        o.type='sine'; o.frequency.value = n; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.001, now + i*0.12);
+        g.gain.exponentialRampToValueAtTime(0.28, now + i*0.12 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i*0.12 + 0.18);
+        o.start(now + i*0.12);
+        o.stop(now + i*0.12 + 0.2);
+      });
+    }
+
+    // Drag & drop + tap
+    coins.querySelectorAll('.coin').forEach(c => {
+      c.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/plain', c.dataset.value);
+        setTimeout(()=> c.classList.add('dragging'), 0);
+      });
+      c.addEventListener('dragend', e => c.classList.remove('dragging'));
+      c.addEventListener('click', () => addCoinWithAnimation(parseFloat(c.dataset.value), c));
+      // touchstart for accessibility
+      c.addEventListener('pointerdown', () => c.classList.add('pressed'));
+      c.addEventListener('pointerup', () => c.classList.remove('pressed'));
+    });
+
+    bowl.addEventListener('dragover', e => e.preventDefault());
+    bowl.addEventListener('drop', e => {
+      e.preventDefault();
+      const v = parseFloat(e.dataTransfer.getData('text/plain'));
+      // find source coin for animation
+      const src = [...coins.children].find(x=>parseFloat(x.dataset.value)===v);
+      addCoinWithAnimation(v, src);
+    });
+
+    function addToBet(value){ bet = Math.round((bet + value) * 100) / 100; updateUI(); }
+
+    // coin fly animation
+    function addCoinWithAnimation(value, srcEl){
+      // create floating coin
+      const rectSrc = srcEl.getBoundingClientRect();
+      const rectBowl = bowl.getBoundingClientRect();
+      const coinClone = document.createElement('div'); coinClone.className = 'coin'; coinClone.style.position='fixed'; coinClone.style.left = rectSrc.left + 'px'; coinClone.style.top = rectSrc.top + 'px'; coinClone.style.margin='0'; coinClone.style.zIndex = 9999; coinClone.style.width = rectSrc.width + 'px'; coinClone.style.height = rectSrc.height + 'px'; coinClone.style.borderRadius='50%'; coinClone.textContent = srcEl.textContent;
+      document.body.appendChild(coinClone);
+
+      // animate to bowl
+      const midX = rectBowl.left + rectBowl.width/2 - rectSrc.width/2;
+      const midY = rectBowl.top + rectBowl.height/2 - rectSrc.height/2;
+      coinClone.animate([
+        {transform: `translate(0px,0px) scale(1) rotate(0deg)`, opacity:1},
+        {transform: `translate(${midX-rectSrc.left}px, ${midY-rectSrc.top - 40}px) scale(0.7) rotate(180deg)`, offset:0.66},
+        {transform: `translate(${midX-rectSrc.left}px, ${midY-rectSrc.top}px) scale(0.5) rotate(360deg)`, opacity:0.9}
+      ], {duration:700, easing:'cubic-bezier(.2,.9,.2,1)'}).onfinish = ()=>{
+        playCoinSound(); addToBet(value);
+        // small pop inside bowl
+        bowl.animate([{transform:'scale(1)'},{transform:'scale(0.975)'},{transform:'scale(1)'}],{duration:260});
+        coinClone.remove();
+      };
+    }
+
+    // RULLAT
+    const reelsContainer = document.getElementById('reels');
+    const REEL_COUNT = 3;
+    const SYMBOL_HEIGHT = 68; // symbol element total height (css)
+
+    function createReel(){
+      const reel = document.createElement('div'); reel.className='reel';
+      const strip = document.createElement('div'); strip.className='strip';
+      // repeat sequence 3x for smoothness
+      for(let r=0;r<3;r++){
+        FRUITS.forEach(s=>{ const el = document.createElement('div'); el.className='symbol'; el.textContent = s; strip.appendChild(el); });
+      }
+      reel.appendChild(strip);
+      const windowEl = document.createElement('div'); windowEl.className='window'; reel.appendChild(windowEl);
+      reelsContainer.appendChild(reel);
+      return {reel,strip};
+    }
+
+    const reels = [];
+    for(let i=0;i<REEL_COUNT;i++) reels.push(createReel());
+
+    // Alkuasento
+    reels.forEach(r=>{ r.strip.style.transform='translateY(0px)'; });
+
+    // Spin-toiminto
+    let spinning = false;
+    const lever = document.getElementById('lever');
+    const spinMobile = document.getElementById('spinMobile');
+
+    lever.addEventListener('click', pullLever);
+    lever.addEventListener('pointerdown', ()=> lever.classList.add('pulled'));
+    lever.addEventListener('pointerup', ()=>{ if(lever.classList.contains('pulled')) pullLever(); lever.classList.remove('pulled'); });
+    spinMobile.addEventListener('click', pullLever);
+
+    function pullLever(){
+      if(spinning) return; if(bet <= 0){ alert('Aseta panos vetämällä kolikoita kulhoon.'); return; } if(bet > balance){ alert('Ei tarpeeksi saldoa.'); return; }
+      // start
+      spinning = true; lever.classList.add('pulled'); lever.setAttribute('aria-pressed','true'); playLeverSound();
+      balance = Math.round((balance - bet) * 100) / 100; updateUI();
+
+      // spin each reel with staggered times and random stops
+      const promises = reels.map((r,i)=> spinReel(i));
+      Promise.all(promises).then(results => {
+        // results = array of symbols in center
+        checkWin(results);
+        // reset lever
+        setTimeout(()=>{ lever.classList.remove('pulled'); lever.setAttribute('aria-pressed','false'); }, 220);
+        spinning = false; // clear bet
+        bet = 0; updateUI();
+      });
+    }
+
+    function spinReel(index){
+      return new Promise(resolve => {
+        const r = reels[index]; const strip = r.strip;
+        // determine final symbol index
+        const target = Math.floor(Math.random() * FRUITS.length); // 0..4
+        const cycles = 6 + Math.floor(Math.random()*5) + index*2; // stagger
+        const stopPos = SYMBOL_HEIGHT * (target + FRUITS.length); // land in middle block of repeated sequences
+        const total = cycles * FRUITS.length * SYMBOL_HEIGHT + stopPos;
+        // animate
+        strip.style.transition = `transform ${1000 + index*300}ms cubic-bezier(.2,.9,.2,1)`;
+        requestAnimationFrame(()=> strip.style.transform = `translateY(-${total}px)`);
+        setTimeout(()=>{
+          // normalize
+          strip.style.transition = '';
+          const normalized = stopPos % (FRUITS.length * SYMBOL_HEIGHT);
+          strip.style.transform = `translateY(-${normalized}px)`;
+          // return center symbol
+          resolve(FRUITS[target]);
+        }, 1000 + index*300 + 30);
+      });
+    }
+
+    // VOITTOMATRIISI
+    function checkWin(symbols){
+      const resEl = document.getElementById('result');
+      // kaikki kolme sama?
+      const allSame = symbols.every(s => s === symbols[0]);
+      let win = 0;
+      if(allSame){
+        const sym = symbols[0];
+        switch(sym){
+          case '🍒': win = bet * 5; break;
+          case '🍉': win = bet * 4; break;
+          case '🍊': win = bet * 3; break;
+          case '🍋': win = bet * 2; break;
+          case '🍇': win = bet * 2; break;
+          default: win = bet * 2;
+        }
+      }
+      if(win > 0){
+        balance = Math.round((balance + win) * 100) / 100; updateUI();
+        resEl.textContent = `Voitit ${win.toFixed(2)} €! (${symbols.join('')})`;
+        // voittoefekti
+        playWinSound();
+        showWinParticles();
+      } else {
+        resEl.textContent = `Ei voittoa. Tulokset: ${symbols.join(' ')}`;
+      }
+    }
+
+    // Win particle effect
+    function showWinParticles(){
+      const cnt = 12; const rect = document.querySelector('.machine').getBoundingClientRect();
+      for(let i=0;i<cnt;i++){
+        const p = document.createElement('div'); p.textContent = ['✨','💫','⭐️'][i%3]; p.style.position='fixed'; p.style.left = (rect.left + rect.width/2) + 'px'; p.style.top = (rect.top + rect.height/2) + 'px'; p.style.pointerEvents='none'; p.style.fontSize='20px'; p.style.zIndex = 9999;
+        document.body.appendChild(p);
+        const dx = (Math.random()-0.5) * 400; const dy = - (100 + Math.random()*200);
+        p.animate([{transform:'translate(0,0) scale(1)', opacity:1},{transform:`translate(${dx}px,${dy}px) scale(1.4)`, opacity:0}],{duration:900+Math.random()*400,easing:'cubic-bezier(.2,.9,.2,1)'}).onfinish = ()=> p.remove();
+      }
+    }
+
+    // keyboard accessibility
+    document.addEventListener('keydown', e=>{ if(e.key === ' ' || e.key === 'Enter') pullLever(); });
+
+    // small helper: resume audio on first interaction for browsers that require user gesture
+    function resumeAudio(){ if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); document.removeEventListener('pointerdown', resumeAudio); }
+    document.addEventListener('pointerdown', resumeAudio);
+
+  </script>
+</body>
+</html>
