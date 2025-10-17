@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hedelmäpeli - Demo</title>
+  <style>
+    :root{--bg:#0b1220;--panel:#111827;--accent:#f59e0b}
+    html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;background:var(--bg);color:#fff}
+    /* Tausta: vaihda polkua developerille */
+    .stage{
+      min-height:100vh;
+      display:flex;align-items:center;justify-content:center;padding:24px;
+      background-image: url('assets/slot-machine-bg.jpg'); /* <-- Vaihda taustakuva tähän tiedostopolkuun */
+      background-size:cover;background-position:center;
+      backdrop-filter: blur(2px);
+    }
+    .machine{
+      width:920px;max-width:96vw;background:linear-gradient(180deg,#111827 0,#0b1220 100%);
+      border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,0.6);padding:18px;display:flex;gap:18px;
+    }
+    /* Vasemman puolen ohjaimet */
+    .controls{width:300px;display:flex;flex-direction:column;gap:12px}
+    .coins{display:flex;gap:8px;flex-wrap:wrap}
+    .coin{width:64px;height:64px;border-radius:50%;background:linear-gradient(180deg,#fef3c7,#f59e0b);display:flex;align-items:center;justify-content:center;color:#111;font-weight:700;cursor:grab;user-select:none;box-shadow:0 4px 8px rgba(0,0,0,0.3)}
+    .coin:active{cursor:grabbing}
+    .bowl{height:90px;background:rgba(255,255,255,0.03);border:2px dashed rgba(255,255,255,0.06);border-radius:12px;display:flex;align-items:center;justify-content:center;position:relative}
+    .bowl .amount{position:absolute;bottom:8px;right:12px;background:rgba(0,0,0,0.4);padding:6px 10px;border-radius:999px;font-weight:700}
+    .lever-area{display:flex;align-items:center;gap:12px}
+    .lever{width:56px;height:180px;background:linear-gradient(180deg,#7c2d12,#4b1b08);border-radius:12px;position:relative;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;cursor:pointer}
+    .handle{width:24px;height:24px;background:#ffd6a5;border-radius:50%;box-shadow:0 4px 8px rgba(0,0,0,0.3);transform-origin:center top;transition:transform 250ms cubic-bezier(.2,.9,.2,1)}
+    .lever.pulled .handle{transform:translateY(80px) rotate(10deg)}
+
+    /* Keskusta: rullat */
+    .display{flex:1;display:flex;flex-direction:column;gap:12px}
+    .reels{display:flex;gap:12px;justify-content:center}
+    .reel{width:180px;height:180px;background:linear-gradient(180deg,#0f1724,#0b1220);border-radius:12px;overflow:hidden;position:relative;border:2px solid rgba(255,255,255,0.04)}
+    .strip{position:absolute;top:0;left:0;right:0;transition:transform 1000ms cubic-bezier(.2,.9,.2,1)}
+    .symbol{height:36px;display:flex;align-items:center;justify-content:center;font-size:30px;padding:12px 0}
+    .window{position:absolute;left:8px;right:8px;top:72px;height:36px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,0.6) inset, 0 0 0 3px rgba(255,255,255,0.03)}
+    .payline{position:absolute;left:0;right:0;top:72px;height:36px;border-top:2px solid rgba(255,255,255,0.05);border-bottom:2px solid rgba(255,255,255,0.05);pointer-events:none}
+
+    .info{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,0.02);border-radius:8px}
+    .btn{background:linear-gradient(180deg,#10b981,#059669);padding:8px 12px;border-radius:8px;font-weight:700;cursor:pointer}
+    .small{font-size:14px;color:#d1d5db}
+
+    /* animointi rullille - lisäluokat asetetaan JS:llä */
+    @media (max-width:720px){.machine{flex-direction:column}.controls{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="machine" role="application" aria-label="Hedelmäpeli demo">
+
+      <div class="controls">
+        <h2>Panoksen asetus</h2>
+        <div class="coins" id="coins">
+          <div class="coin" draggable="true" data-value="1">1€</div>
+          <div class="coin" draggable="true" data-value="2">2€</div>
+          <div class="coin" draggable="true" data-value="0.5">50c</div>
+          <div class="coin" draggable="true" data-value="0.2">20c</div>
+        </div>
+
+        <div class="bowl" id="bowl">
+          <div>Vedä kolikot kulhoon</div>
+          <div class="amount" id="amount">0.00 €</div>
+        </div>
+
+        <div class="lever-area">
+          <div class="lever" id="lever" role="button" aria-pressed="false" title="Vedä kahvaa">
+            <div class="handle"></div>
+          </div>
+          <div style="flex:1">
+            <div class="small">Paina/vedä kahvaa aloittaaksesi</div>
+            <div style="height:8px"></div>
+            <button class="btn" id="spinMobile">Aloita</button>
+          </div>
+        </div>
+
+        <div class="info">
+          <div>
+            <div class="small">Tilillä</div>
+            <div id="balance">10.00 €</div>
+          </div>
+          <div>
+            <div class="small">Panoksesi</div>
+            <div id="bet">0.00 €</div>
+          </div>
+        </div>
+
+        <div class="small">Kehittäjä voi vaihtaa taustakuvan tiedostoon: <code>assets/slot-machine-bg.jpg</code></div>
+
+      </div>
+
+      <div class="display">
+        <h2 style="margin:0">Pelinäyttö</h2>
+        <div class="reels" id="reels">
+          <!-- Kolme rullaa luodaan JS:llä -->
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;justify-content:space-between">
+          <div class="small">Voittolinja keskellä (1 rivi)</div>
+          <div class="small">Tulokset näkyvät alla</div>
+        </div>
+
+        <div id="result" style="padding-top:8px;font-weight:700"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // Symbols - käyttäen emoji-hedelmiä
+    const FRUITS = ['🍒','🍋','🍊','🍉','🍇']; // 5 symbolia per rulla
+
+    // State
+    let bet = 0;
+    let balance = 10.00;
+
+    const amountEl = document.getElementById('amount');
+    const betEl = document.getElementById('bet');
+    const balanceEl = document.getElementById('balance');
+    const bowl = document.getElementById('bowl');
+    const coins = document.getElementById('coins');
+
+    // Päivitä näkymät
+    function fmt(x){return x.toFixed(2) + ' €'}
+    function updateUI(){ amountEl.textContent = fmt(bet); betEl.textContent = fmt(bet); balanceEl.textContent = fmt(balance)}
+    updateUI();
+
+    // Drag and drop kolikot
+    coins.querySelectorAll('.coin').forEach(c => {
+      c.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/plain', c.dataset.value);
+        setTimeout(()=> c.classList.add('dragging'), 0);
+      });
+      c.addEventListener('dragend', e => c.classList.remove('dragging'));
+
+      // For touch devices: allow tap to add
+      c.addEventListener('click', () => addToBet(parseFloat(c.dataset.value)));
+    });
+
+    bowl.addEventListener('dragover', e => e.preventDefault());
+    bowl.addEventListener('drop', e => {
+      e.preventDefault();
+      const v = parseFloat(e.dataTransfer.getData('text/plain'));
+      addToBet(v);
+      // pieni visual feedback
+      bowl.animate([{transform:'scale(1)'},{transform:'scale(0.96)'},{transform:'scale(1)'}],{duration:220});
+    });
+
+    function addToBet(value){
+      bet = Math.round((bet + value) * 100) / 100;
+      updateUI();
+    }
+
+    // Luo rullat
+    const reelsContainer = document.getElementById('reels');
+    const REEL_COUNT = 3;
+
+    function createReel(index){
+      const reel = document.createElement('div'); reel.className='reel';
+      const strip = document.createElement('div'); strip.className='strip';
+      // Toista symbolit 3 kertaa jotta spinnin siirtymä on sulava
+      const seq = [].concat(FRUITS);
+      for(let s of seq){
+        const el = document.createElement('div'); el.className='symbol'; el.textContent = s; strip.appendChild(el);
+      }
+      // kopioita per sujuvuus
+      for(let s of seq){
+        const el = document.createElement('div'); el.className='symbol'; el.textContent = s; strip.appendChild(el);
+      }
+      reel.appendChild(strip);
+      // payline overlay
+      const window = document.createElement('div'); window.className='window'; reel.appendChild(window);
+      reelsContainer.appendChild(reel);
+      return {reel,strip};
+    }
+
+    const reels = [];
+    for(let i=0;i<REEL_COUNT;i++) reels.push(createReel(i));
+
+    // Audio: luodaan pieni pling-ääni leverille ilman ulkoisia tiedostoja
+    function playClick(){
+      try{
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type='sine'; o.frequency.value=600; g.gain.value=0.0001;
+        o.connect(g); g.connect(ctx.destination);
+        const now = ctx.currentTime;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.2, now+0.01);
+        o.start(now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now+0.22);
+        o.stop(now+0.25);
+      }catch(e){console.warn('Audio ei tuettu',e)}
+    }
+
+    // Kahva
+    const lever = document.getElementById('lever');
+    const spinMobile = document.getElementById('spinMobile');
+    lever.addEventListener('click', pullLever);
+    // support touch drag - simple: on touchstart add pulled class, on touchend trigger
+    lever.addEventListener('pointerdown', () => lever.classList.add('pulled'));
+    lever.addEventListener('pointerup', () => { if(lever.classList.contains('pulled')) pullLever(); lever.classList.remove('pulled') });
+
+    spinMobile.addEventListener('click', pullLever);
+
+    let spinning=false;
+    function pullLever(){
+      if(spinning) return;
+      if(bet <= 0){ alert('Aseta panos vetämällä kolikoita kulhoon.'); return; }
+      if(bet > balance){ alert('Ei tarpeeksi saldoa.'); return; }
+
+      spinning = true;
+      // visu
+      lever.classList.add('pulled');
+      lever.setAttribute('aria-pressed','true');
+      playClick();
+
+      // vähennä panos
+      balance = Math.round((balance - bet) * 100) / 100;
+      updateUI();
+
+      // Käynnistä spinnit: jokaisen rullan delay
+      const results = [];
+      for(let i=0;i<REEL_COUNT;i++){
+        spinReel(i).then(sym => results.push(sym));
+      }
+
+      // kun kaikki pysähtyy, tarkista voitto
+      Promise.all(reels.map((r,i)=> spinReel(i, true))).then(finals => {
+        // Poista visuaali
+        setTimeout(()=>{
+          lever.classList.remove('pulled');
+          lever.setAttribute('aria-pressed','false');
+        },200);
+        spinning=false;
+        checkWin(finals);
+      });
+
+      // Tyhjennä panos
+      bet = 0; updateUI();
+    }
+
+    // spinReel: jos final=true niin suoritamme täydellisen spin & stop ja palautamme keskisymbolin
+    function spinReel(index, final=false){
+      return new Promise(resolve => {
+        const r = reels[index];
+        const strip = r.strip;
+        // random kierrosmäärä
+        const cycles = 6 + Math.floor(Math.random()*6);
+        const symbolHeight = 60; // käytetty css:ssä symbol height + padding
+        const targetIndex = Math.floor(Math.random() * FRUITS.length); // 0..4
+        // jos final==false tehdään lyhyt visuaalinen spin (ei vaikuta lopputulokseen)
+        if(!final){
+          // nopea spinniksi
+          strip.style.transition = 'transform 400ms cubic-bezier(.2,.9,.2,1)';
+          strip.style.transform = `translateY(-${symbolHeight * (Math.random()*FRUITS.length)}px)`;
+          setTimeout(()=>{ strip.style.transition=''; resolve(null); }, 420);
+          return;
+        }
+
+        // laskeminen - koska strip sisältää symbolit kahteen kertaan, sijoitetaan lähtökohtaan
+        // halutaan, että strip päättyy siten että targetIndex on keskellä ikkunaa
+        // keskisymbolin y-offset = (symbolHeight * (targetIndex + FRUITS.length))
+        const stopPos = symbolHeight * (targetIndex + FRUITS.length);
+        const totalTravel = cycles * FRUITS.length * symbolHeight + stopPos;
+        // aseta transition ja transform
+        strip.style.transition = `transform ${1200 + index*400}ms cubic-bezier(.2,.9,.2,1)`;
+        // initial transform kannattaisi nollata
+        requestAnimationFrame(()=>{
+          strip.style.transform = `translateY(-${totalTravel}px)`;
+        });
+
+        // stop jälkeen: aseta stripin transform vastaavaksi pienemmälle arvolle (modulo)
+        setTimeout(()=>{
+          // poista transition ja aseta tarkka offset modulo-fruits
+          strip.style.transition = '';
+          const normalized = stopPos % (FRUITS.length * symbolHeight);
+          strip.style.transform = `translateY(-${normalized}px)`;
+          resolve(FRUITS[targetIndex]);
+        }, 1200 + index*400 + 40);
+      });
+    }
+
+    // Tarkista voitto: yksinkertainen logiikka: jos kaikki kolme keskisymbolia samat => tupla panos
+    function checkWin(finals){
+      // finals on taulussa, mutta meidän toteutus palauttaa symbolit
+      // jos jokin undefined -> et halunnut sitä: varmistetaan
+      const symbols = finals.map(s => s || '');
+      const resEl = document.getElementById('result');
+      if(symbols.every(s => s === symbols[0])){
+        const win = Math.round(bet * 2 * 100) / 100; // kaksinkertaistus
+        balance = Math.round((balance + win) * 100) / 100;
+        updateUI();
+        resEl.textContent = `Voitit ${win.toFixed(2)} €! Symboli: ${symbols[0]}`;
+      } else {
+        resEl.textContent = `Ei voittoa. Tulokset: ${symbols.join(' ')} `;
+      }
+    }
+
+    // Alusta: piirrä symbolit alkuun
+    function resetStrips(){
+      reels.forEach(r=>{
+        // aseta aloitusasento
+        r.strip.style.transition='';
+        r.strip.style.transform = 'translateY(0)';
+      })
+    }
+    resetStrips();
+
+    // Accessibility: tuki näppäimille
+    document.addEventListener('keydown', e=>{
+      if(e.key === ' ' || e.key === 'Enter') pullLever();
+    });
+
+    // Huom: kehittäjä voi muokata symbolit FRUITS-taulukista tai vaihtaa taustakuvan polkua
+
+  </script>
+</body>
+</html>
